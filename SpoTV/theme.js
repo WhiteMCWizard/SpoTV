@@ -470,24 +470,23 @@
 
   const HINTS = {
     remote: { ok: "OK", back: "↩", song: "0" }, // most TV remotes have no menu key, rows have a ... button instead
-    playstation: { ok: "✕", back: "○", menu: "□", song: "△", tabs: ["L1", "R1"] },
-    xbox: { ok: "A", back: "B", menu: "X", song: "Y", tabs: ["LB", "RB"] },
-    nintendo: { ok: "B", back: "A", menu: "Y", song: "X", tabs: ["L", "R"] },
+    playstation: { ok: "✕", back: "○", menu: "□", song: "△" },
+    xbox: { ok: "A", back: "B", menu: "X", song: "Y" },
+    nintendo: { ok: "B", back: "A", menu: "Y", song: "X" },
   };
   let holding = "remote"; // what you used last, for automatic labels
   function drawHints() {
     const g = HINTS[cfg.labels === "auto" ? holding : cfg.labels];
     hints.hidden = !g;
     if (!g) return;
-    const swap = g.tabs && cfg.confirm === "right";
+    const swap = g !== HINTS.remote && cfg.confirm === "right";
     const list = [
-      [g.tabs, "Switch tabs"],
       [g.song, "Show current song"],
       [g.menu, "Options"],
       [swap ? g.back : g.ok, "Select"],
       [swap ? g.ok : g.back, "Back"],
     ];
-    hints.replaceChildren(...list.filter(([k]) => k).map(([k, text]) => h("span", {}, [k].flat().map((x) => h("kbd", {}, x)), text)));
+    hints.replaceChildren(...list.filter(([k]) => k).map(([k, text]) => h("span", {}, h("kbd", {}, k), text)));
   }
   function nowHolding(kind) {
     if (holding === kind) return;
@@ -495,10 +494,52 @@
     drawHints();
   }
 
-  // slip out the back, music keeps playing. 3 is Spotify's own number for "minimized"
+  // Slip out the back, music keeps playing. Window states are Spotify's own numbers:
+  // 1 normal, 2 maximized, 3 minimized.
+  //
+  // Coming back through the taskbar gives us focus, but Spotify keeps thinking it's hidden and
+  // paints nothing: one big black window. No event tells us, so we watch for "hidden but focused"
+  // and nudge it. Only then! Nudging a window that's already visible makes it lose track of
+  // focus, and the controller goes dead.
+  const windowApi = () => S.Platform.FocusMainWindowAPI._windowStateClient;
+  let ticker = null;
+  let away = null; // { left } while minimized
+  let normalState = 1;
+
   function minimize() {
     padHeld = { stale: true };
-    return guard(() => S.Platform.FocusMainWindowAPI._windowStateClient.setWindowState({ state: 3 }));
+    return guard(async () => {
+      const { state } = await windowApi().getWindowState({});
+      // after coming back Spotify can still say "minimized", and then it ignores a new minimize
+      if (state === 3) await windowApi().setWindowState({ state: normalState });
+      else if (state) normalState = state;
+      away = { left: false };
+      watchReturn();
+      await windowApi().setWindowState({ state: 3 });
+    });
+  }
+  function checkReturn() {
+    if (!away) return;
+    if (!document.hidden) {
+      if (away.left) away = null;
+    } else if (!document.hasFocus()) away.left = true;
+    else if (away.left) {
+      away = null;
+      guard(() => windowApi().focusWindow({}));
+    }
+  }
+  function watchReturn() {
+    if (ticker) return;
+    ticker = true;
+    try {
+      // timers in a hidden page get slowed down to a crawl, timers in a worker don't
+      const code = URL.createObjectURL(new Blob(["setInterval(() => postMessage(0), 250)"], { type: "text/javascript" }));
+      const worker = new Worker(code);
+      worker.onmessage = checkReturn;
+      worker.onerror = () => setInterval(checkReturn, 250);
+    } catch {
+      setInterval(checkReturn, 250);
+    }
   }
 
   // the real exit. closing properly also makes Chromium let go of your controller
@@ -816,7 +857,7 @@
       let ticket = 0;
       function draw() {
         box.classList.toggle("empty", !text);
-        box.replaceChildren(text ? text.slice(-22) : "What are you after?", h("i"));
+        box.replaceChildren(...(text ? [text.slice(-22), h("i")] : ["What are you after?"]));
       }
       async function run() {
         const mine = ++ticket;
