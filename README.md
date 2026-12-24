@@ -16,27 +16,31 @@ After a Spotify update the theme disappears, because the update replaces the pat
 
 ## Buttons
 
-| Action | Remote / keyboard | Controller in Bigscreen | Controller, direct input |
+| Action | Remote / keyboard | PlayStation | Xbox |
 | --- | --- | --- | --- |
 | Move | Arrows | D-pad, left stick | D-pad, left stick |
-| Select | OK / Enter | A | A |
-| Options | Hold Enter, Menu, `m` | X, hold A | X, hold A |
-| Back | Back / Esc | B, Select, LT | B, Select |
-| Switch tab | Tab, Shift+Tab | LB, RB | LB, RB |
-| Now Playing | `0` | RT | Start |
-| Play / pause | Space, `5` | | Y |
-| Previous / next | `4`, `6`, Page Up/Down | | LT, RT |
+| Select | OK / Enter | ✕ | A |
+| Back | Back / Esc | ○, Create | B, View |
+| Options | Hold Enter, Menu, `m` | □, hold ✕ | X, hold A |
+| Show current song | `0` | △ | Y |
+| Switch tab | Tab, Shift+Tab | L1, R1 | LB, RB |
+| Play / pause | Space, `5` | Options | Menu |
+| Previous / next | `4`, `6`, Page Up/Down | L2, R2 | LT, RT |
 | Seek 10 s | `7`, `9`, Rewind / Fast forward | | |
 | Home, Search, Library, Lyrics | `1`, `2`, `3`, `8` | | |
 | Regular Spotify | F9 | | |
 
-Buttons are named after an Xbox pad. On the Search tab, letters and numbers type instead. Most TV remotes can't hold a button or open a menu, so song rows have a `...` button: press right to reach it.
+On the Search tab, letters and numbers type instead. Most TV remotes can't hold a button or open a menu, so song rows have a `...` button: press right to reach it.
 
-## Controllers: leave direct input off in Bigscreen
+When there's nothing left to close, Back minimizes Spotify and the music keeps playing. Open Spotify again to continue where you were. To really exit, or to get the regular layout, go to Settings.
 
-Bigscreen turns controller buttons into key presses, and SpoTV listens to those. Bigscreen also stops doing that for every app as soon as any app opens the controller itself.
+## Controllers and Bigscreen
 
-**Settings > Direct controller input** makes SpoTV open the controller. That's what you want on a normal desktop. In Bigscreen it would leave the home screen deaf to your controller, because Chromium (inside Spotify) holds on to the controller until Spotify quits. So after turning the setting off, restart Spotify too.
+SpoTV reads the controller itself. Plasma stops turning its buttons into key presses while an app does that, so triangle opens the current song and not the on-screen keyboard.
+
+The catch: Chromium (inside Spotify) holds on to the controller until Spotify quits. By default, Bigscreen's home screen won't react to the controller while Spotify plays in the background. To fix that, go to Bigscreen's own settings, open the controller page and turn off **Automatic input suppression**. SpoTV ignores the duplicate key presses this causes, but games might not, so turn it back on if a game acts strangely.
+
+If you'd rather leave that alone, turn off **Settings > Direct controller input** in SpoTV and restart Spotify. Bigscreen then sends the buttons as key presses. That changes a few of them: triangle does nothing, R2 shows the current song and L2 goes back.
 
 ## A button does nothing?
 

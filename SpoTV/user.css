@@ -270,7 +270,8 @@ body.spotv-on #spotv { display: block; }
   padding: calc(var(--u) * 0.4) calc(var(--u) * 1.2) calc(var(--u) * 0.4) calc(var(--u) * 0.4);
   margin-inline-start: calc(var(--u) * -0.4);
   border-radius: calc(var(--u) * 0.5);
-  max-width: 52%;
+  max-width: 38%;
+  min-width: 0;
 }
 .sv-now .sv-art { border-radius: calc(var(--u) * 0.25); }
 .sv-now .sv-art > svg { font-size: calc(var(--u) * 1.6); }
@@ -280,7 +281,7 @@ body.spotv-on #spotv { display: block; }
 .sv-now:focus .s { color: inherit; }
 .sv-line { position: absolute; inset: 0 0 auto 0; height: calc(var(--u) * 0.18); background: var(--raised2); }
 .sv-fill { height: 100%; width: 100%; background: var(--accent); transform-origin: 0 50%; transform: scaleX(0); }
-.sv-hints { display: flex; gap: calc(var(--u) * 1.6); color: var(--dim); font-size: calc(var(--u) * 1.1); white-space: nowrap; }
+.sv-hints { flex: none; display: flex; gap: calc(var(--u) * 1.6); color: var(--dim); font-size: calc(var(--u) * 1.1); white-space: nowrap; }
 .sv-hints span { display: flex; align-items: center; gap: 0.5em; }
 .sv-hints kbd {
   font: inherit;

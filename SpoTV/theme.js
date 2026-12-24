@@ -91,9 +91,9 @@
 
   const DEFAULTS = {
     autostart: true,
-    direct: false,
+    controller: true,
     confirm: "bottom",
-    hints: "remote",
+    labels: "auto",
     overscan: 3,
     clock24: true,
     effects: true,
@@ -116,7 +116,7 @@
     root.classList.toggle("sv-plain", !cfg.effects);
     drawHints();
     drawClock();
-    if (cfg.direct) startPad();
+    if (cfg.controller) startPad();
   }
 
   // ---------------------------------------------------------------------- api
@@ -469,19 +469,41 @@
   const drawClock = () => (clock.textContent = new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: !cfg.clock24 }).toUpperCase());
 
   const HINTS = {
-    remote: ["OK", "↩"], // most TV remotes have no menu key, rows have a ... button instead
-    xbox: ["A", "B", "X"],
-    playstation: ["✕", "○", "□"],
-    nintendo: ["B", "A", "Y"],
+    remote: { ok: "OK", back: "↩", song: "0" }, // most TV remotes have no menu key, rows have a ... button instead
+    playstation: { ok: "✕", back: "○", menu: "□", song: "△", tabs: ["L1", "R1"] },
+    xbox: { ok: "A", back: "B", menu: "X", song: "Y", tabs: ["LB", "RB"] },
+    nintendo: { ok: "B", back: "A", menu: "Y", song: "X", tabs: ["L", "R"] },
   };
+  let holding = "remote"; // what you used last, for automatic labels
   function drawHints() {
-    const g = HINTS[cfg.hints];
+    const g = HINTS[cfg.labels === "auto" ? holding : cfg.labels];
     hints.hidden = !g;
     if (!g) return;
-    const [ok, back] = cfg.direct && cfg.confirm === "right" ? [g[1], g[0]] : g;
-    hints.replaceChildren(
-      ...[[ok, "Select"], [back, "Back"], [g[2], "Options"]].filter(([k]) => k).map(([k, t]) => h("span", {}, h("kbd", {}, k), t)),
-    );
+    const swap = g.tabs && cfg.confirm === "right";
+    const list = [
+      [g.tabs, "Switch tabs"],
+      [g.song, "Show current song"],
+      [g.menu, "Options"],
+      [swap ? g.back : g.ok, "Select"],
+      [swap ? g.ok : g.back, "Back"],
+    ];
+    hints.replaceChildren(...list.filter(([k]) => k).map(([k, text]) => h("span", {}, [k].flat().map((x) => h("kbd", {}, x)), text)));
+  }
+  function nowHolding(kind) {
+    if (holding === kind) return;
+    holding = kind;
+    drawHints();
+  }
+
+  // slip out the back, music keeps playing. 3 is Spotify's own number for "minimized"
+  function minimize() {
+    padHeld = { stale: true };
+    return guard(() => S.Platform.FocusMainWindowAPI._windowStateClient.setWindowState({ state: 3 }));
+  }
+
+  // the real exit. closing properly also makes Chromium let go of your controller
+  async function quit() {
+    await guard(() => S.Platform.LifecycleAPI.shutdown());
   }
 
   // ----------------------------------------------------------------------- nav
@@ -641,12 +663,7 @@
       showTop();
       return refocus();
     }
-    if (!top.contains(document.activeElement)) return focus(tabEls[tab]);
-    if (tab !== "home") return openTab("home", true);
-    openSheet("Leave SpoTV?", "The regular Spotify is waiting underneath", [
-      ["Stay right here", "home", popLayer],
-      ["Show regular Spotify", "exit", () => setOn(false)],
-    ]);
+    minimize();
   }
 
   // focus lands on real content once it has loaded, unless you've moved on already
@@ -845,8 +862,8 @@
       const onOff = [[true, "On"], [false, "Off"]];
       const rows = [
         ["autostart", "Start in TV mode", "Skip the desktop layout when Spotify opens", onOff],
-        ["hints", "Button hints", "Which labels to show in the bottom corner", [["remote", "Remote"], ["xbox", "Xbox"], ["playstation", "PlayStation"], ["nintendo", "Nintendo"], ["off", "Off"]]],
-        ["direct", "Direct controller input", "Leave off in Plasma Bigscreen, it already handles controllers. Turning this off needs a Spotify restart", onOff],
+        ["labels", "Button hints", "Which labels to show in the bottom corner", [["auto", "Automatic"], ["remote", "Remote"], ["xbox", "Xbox"], ["playstation", "PlayStation"], ["nintendo", "Nintendo"], ["off", "Off"]]],
+        ["controller", "Direct controller input", "Needed for the Show current song button. Turning it off needs a Spotify restart", onOff],
         ["confirm", "Confirm button", "Only for direct controller input", [["bottom", "Bottom"], ["right", "Right"]]],
         ["overscan", "Screen margin", "Raise this if your TV eats the edges", [[1.5, "Small"], [3, "Normal"], [5, "Large"]]],
         ["clock24", "24-hour clock", "Off gives you AM and PM", onOff],
@@ -869,8 +886,9 @@
       const probe = h("span", {}, "Press something");
       onInput = (src, name, action) => (probe.textContent = `${src}: ${name}${action ? ` (${action})` : " (not used)"}`);
       const tester = focusable("button.sv-set", {}, h("span", {}, h("b", {}, "Button tester"), h("small", {}, "Shows the last button SpoTV received")), probe);
-      const exit = focusable("button.sv-set", { select: () => setOn(false) }, h("span", {}, h("b", {}, "Show regular Spotify"), h("small", {}, "F9 brings you back")), h("span"));
-      el.append(group(h("div.sv-settings", {}, rows, tester, exit)), h("p.sv-credit", {}, "SpoTV, made by Wiz (WhiteMCWizard)"));
+      const regular = focusable("button.sv-set", { select: () => setOn(false) }, h("span", {}, h("b", {}, "Show regular Spotify"), h("small", {}, "F9 brings you back")), h("span"));
+      const exit = focusable("button.sv-set", { select: quit }, h("span", {}, h("b", {}, "Exit Spotify"), h("small", {}, "Closes everything, music included")), h("span"));
+      el.append(group(h("div.sv-settings", {}, rows, tester, regular, exit)), h("p.sv-credit", {}, "SpoTV, made by Wiz (WhiteMCWizard)"));
       return { el };
     },
   };
@@ -1306,7 +1324,9 @@
       }
       if (!on || e.ctrlKey || e.altKey || e.metaKey) return;
       let action = KEYS[key];
+      if (/^Browser(Back|Forward)$/.test(key) && triggerDown()) action = null; // Bigscreen's idea of L2/R2, we have our own
       if (key === "Tab") action = e.shiftKey ? "prevTab" : "nextTab";
+      if (Date.now() - lastPad > 1000) nowHolding("remote");
       if (!e.repeat) onInput?.("key", key === " " ? "Space" : key, action?.split(":")[0]);
 
       // on the search screen a real keyboard should just type
@@ -1348,8 +1368,16 @@
     true,
   );
   addEventListener("blur", () => {
+    padHeld = { stale: true }; // whatever opens us again shouldn't also press something in here
     if (hold) clearTimeout(hold.timer);
     hold = null;
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (!on || document.hidden) return;
+    lastInput = Date.now();
+    refreshNow();
+    if (!current()) refocus();
   });
 
   function goFullscreen() {
@@ -1382,15 +1410,20 @@
   });
 
   // ------------------------------------------------- controllers, the direct way
-  // Off by default, and please don't touch navigator.getGamepads() while it's off:
-  // after the first call Chromium keeps the controller open until Spotify quits, and
-  // Bigscreen goes quiet for any controller another app has open. Your home screen would
-  // stop responding while music plays in the background.
+  // Worth knowing: after the first navigator.getGamepads() call, Chromium keeps the controller
+  // open until Spotify quits. While it's open, Bigscreen and KWin stop turning buttons into
+  // key presses. Great in here (no more surprise keyboard on triangle), but Bigscreen's home
+  // screen ignores the controller too while Spotify plays in the background.
+  // So don't call it at all when the setting is off.
 
-  const PAD = { 2: "menu", 3: "playpause", 4: "prevTab", 5: "nextTab", 6: "prev", 7: "next", 8: "back", 9: "player", 12: "up", 13: "down", 14: "left", 15: "right" };
+  const PAD = { 2: "menu", 3: "player", 4: "prevTab", 5: "nextTab", 6: "prev", 7: "next", 8: "back", 9: "playpause", 12: "up", 13: "down", 14: "left", 15: "right" };
   const DIRS = ["up", "down", "left", "right"];
   let padRunning = false;
   let padHeld = {};
+  let lastPad = 0;
+
+  const padKind = (id) => (/054c|sony|dualshock|dualsense|playstation/i.test(id) ? "playstation" : /057e|nintendo/i.test(id) ? "nintendo" : "xbox");
+  const triggerDown = () => cfg.controller && [...navigator.getGamepads()].some((p) => p?.buttons[6]?.value > 0.1 || p?.buttons[7]?.value > 0.1);
 
   function startPad() {
     if (padRunning) return;
@@ -1403,7 +1436,12 @@
     const [ok, no] = cfg.confirm === "right" ? [1, 0] : [0, 1];
     for (const p of navigator.getGamepads()) {
       if (!p?.connected) continue;
-      const press = (action, label) => (down.add(action), (name[action] = label));
+      const press = (action, label) => {
+        down.add(action);
+        name[action] = label;
+        lastPad = Date.now();
+        nowHolding(padKind(p.id));
+      };
       p.buttons.forEach((b, i) => {
         if (!b.pressed && b.value < 0.5) return;
         const action = i === ok ? "ok" : i === no ? "back" : PAD[i];
@@ -1423,7 +1461,7 @@
     return { down, name };
   }
   function pollPad() {
-    if (!cfg.direct) {
+    if (!cfg.controller) {
       padRunning = false;
       padHeld = {};
       return;
@@ -1464,6 +1502,7 @@
     drawClock();
     if (!on || !player.playing) return root.classList.remove("sv-idle");
     const idle = Date.now() - lastInput;
+    if (document.hidden) return (lastInput = Date.now());
     if (!np && cfg.ambient && !layers.length && idle > cfg.ambient * 60e3) openPlayer();
     if (np && layers.length === 1 && idle > 8000) root.classList.add("sv-idle", "sv-nocursor");
   }, 1000);
