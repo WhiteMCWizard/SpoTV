@@ -495,7 +495,7 @@
   }
 
   // Slip out the back, music keeps playing. Window states are Spotify's own numbers:
-  // 1 normal, 2 maximized, 3 minimized.
+  // 1 normal, 2 maximized, 3 minimized, 4 hidden (like minimized, but not in the taskbar).
   //
   // Coming back through the taskbar gives us focus, but Spotify keeps thinking it's hidden and
   // paints nothing: one big black window. No event tells us, so we watch for "hidden but focused"
@@ -509,13 +509,25 @@
   function minimize() {
     padHeld = { stale: true };
     return guard(async () => {
+      const set = (state) => windowApi().setWindowState({ state });
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       const { state } = await windowApi().getWindowState({});
-      // after coming back Spotify can still say "minimized", and then it ignores a new minimize
-      if (state === 3) await windowApi().setWindowState({ state: normalState });
-      else if (state) normalState = state;
       away = { left: false };
       watchReturn();
-      await windowApi().setWindowState({ state: 3 });
+      if (state !== 3) {
+        if (state) normalState = state;
+        await set(3);
+      } else if (innerWidth >= screen.width && innerHeight >= screen.height) {
+        // A fullscreen window that came back still says "minimized" and ignores a new minimize.
+        // Setting it to normal first would fix that, but also kick it out of fullscreen.
+        await set(4);
+      } else {
+        await set(normalState);
+        await wait(150);
+        await set(3);
+      }
+      await wait(700);
+      if (away && !away.left && !document.hidden) await set(4); // ignored us? then just hide
     });
   }
   function checkReturn() {
