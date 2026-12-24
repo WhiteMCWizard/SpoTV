@@ -32,7 +32,7 @@ After a Spotify update the theme disappears, because the update replaces the pat
 
 On the Search tab, letters and numbers type instead. Most TV remotes can't hold a button or open a menu, so song rows have a `...` button: press right to reach it.
 
-When there's nothing left to close, Back minimizes Spotify and the music keeps playing. Open Spotify again to continue where you were. To really exit, or to get the regular layout, go to Settings.
+When there's nothing left to close, Back minimizes Spotify and the music keeps playing. Open Spotify again from its app tile or icon to continue where you were (in fullscreen it won't be in the list of open windows). To really exit, or to get the regular layout, go to Settings.
 
 ## Controllers and Bigscreen
 

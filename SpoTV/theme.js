@@ -20,6 +20,7 @@
   // ------------------------------------------------------------------ helpers
 
   const LIKED = "spotify:collection:tracks";
+  const LIKED_CARD = { uri: LIKED, type: "liked", name: "Liked Songs", sub: "Playlist" };
   const PAGE = 50;
   const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
   const uriType = (uri) => (uri === LIKED || /:collection$/.test(uri) ? "liked" : String(uri).split(":")[1]);
@@ -325,6 +326,11 @@
       if (uriType(uri) === "playlist") {
         const R = S.Platform.RootlistAPI;
         await (on ? R.add([uri], { before: "start" }) : R.remove([{ uri }]));
+        // Spotify keeps quiet when this fails, so go and look
+        for (let i = 0; (await this.saved(uri)) !== on; i++) {
+          if (i === 5) throw new Error(`playlist was not ${on ? "saved" : "removed"}`);
+          await new Promise((r) => setTimeout(r, 300));
+        }
       } else await S.Platform.LibraryAPI[on ? "add" : "remove"]({ uris: [uri] });
     },
   };
@@ -514,16 +520,17 @@
       const { state } = await windowApi().getWindowState({});
       away = { left: false };
       watchReturn();
-      if (state !== 3) {
-        if (state) normalState = state;
-        await set(3);
-      } else if (innerWidth >= screen.width && innerHeight >= screen.height) {
-        // A fullscreen window that came back still says "minimized" and ignores a new minimize.
-        // Setting it to normal first would fix that, but also kick it out of fullscreen.
+      if (innerWidth >= screen.width && innerHeight >= screen.height) {
+        // Never minimize something fullscreen: it can come back black, and Spotify gives us no
+        // reliable sign when that happens. A hidden window only comes back by opening Spotify
+        // again, and then Spotify wakes itself up properly.
         await set(4);
       } else {
-        await set(normalState);
-        await wait(150);
+        if (state === 3) {
+          // came back earlier and still says "minimized", so it would ignore a new minimize
+          await set(normalState);
+          await wait(150);
+        } else if (state) normalState = state;
         await set(3);
       }
       await wait(700);
@@ -738,7 +745,9 @@
     let busy = false;
     let done = false;
     let count = 0;
-    return async function more() {
+    more.removed = () => (offset = Math.max(0, offset - 1)); // or the next page would skip one
+    return more;
+    async function more() {
       if (busy || done) return count;
       busy = true;
       try {
@@ -758,7 +767,7 @@
       }
       // a page can be all unplayable leftovers, don't let that look like the end
       return !count && !done ? more() : count;
-    };
+    }
   }
 
   function card(item) {
@@ -824,9 +833,11 @@
         el.replaceChildren(note("Warming up..."));
         const [recent, feed] = await Promise.allSettled([api.library({ limit: 12 }), api.home()]);
         const shelves = [];
-        const liked = { uri: LIKED, type: "liked", name: "Liked Songs", sub: "Playlist" };
         const mine = (recent.value?.items ?? []).filter((i) => i.type !== "liked");
-        if (recent.status === "fulfilled") shelves.push(shelf("Jump back in", [liked, ...mine]));
+        if (recent.status === "fulfilled") {
+          shelves.push(shelf("Jump back in", [LIKED_CARD, ...mine]));
+          shelves[0].querySelector(".sv-row").dataset.mine = "";
+        }
         for (const s of feed.value ?? []) shelves.push(shelf(s.title, s.items));
         for (const r of [recent, feed]) if (r.reason) console.error("[SpoTV] home:", r.reason);
         el.replaceChildren(...(shelves.length ? shelves : [note("Couldn't reach Spotify. Is the internet still plugged in?", load)]));
@@ -848,14 +859,22 @@
       const chips = group(h("div.sv-chips"), "mem");
       const body = h("div");
       const kinds = [["playlist", "Playlists"], ["album", "Albums"], ["artist", "Artists"], ["show", "Podcasts"]];
+      let now;
       function show(kind) {
         [...chips.children].forEach((c, i) => c.classList.toggle("on", kinds[i][0] === kind));
         el.scrollTop = 0;
-        fillGrid(view, body, (offset) => api.library({ filter: kind, offset }), "Nothing here yet. Go collect some", () => show(kind));
+        now = kind;
+        libraryStale = false;
+        const load = async (offset) => {
+          const res = await api.library({ filter: kind, offset });
+          return { ...res, items: res.items.filter((i) => i.type !== "liked") }; // it already has the best seat
+        };
+        fillGrid(view, body, load, "Nothing here yet. Go collect some", () => show(kind), kind === "playlist" ? [LIKED_CARD] : []);
       }
       chips.append(...kinds.map(([id, label]) => focusable("button.sv-btn", { select: () => show(id) }, label)));
       el.append(chips, body);
       show("playlist");
+      view.shown = () => libraryStale && show(now);
       return view;
     },
 
@@ -946,12 +965,14 @@
     },
   };
 
-  async function fillGrid(view, body, load, empty, retry) {
-    const grid = group(h("div.sv-grid"));
+  async function fillGrid(view, body, load, empty, retry, first = []) {
+    const grid = group(h("div.sv-grid", {}, first.map(card)));
+    grid.dataset.mine = "";
     const loading = note("Digging through your collection...");
     body.replaceChildren(loading);
     try {
-      const count = await pager(grid, load, card)();
+      grid._more = pager(grid, load, card);
+      const count = (await grid._more()) + first.length;
       if (body.firstChild !== loading) return; // you already picked another filter
       body.replaceChildren(count ? grid : note(empty));
       markPlaying();
@@ -977,12 +998,46 @@
   }
   const btn = (ic, label, select, cls = "") => focusable(`button.sv-btn${cls}`, { select }, icon(ic), label);
 
+  // Save or remove something and keep every list on screen honest. false means you backed out
+  async function setSaved(uri, on) {
+    if (!on && uriType(uri) === "playlist") {
+      const meta = await S.Platform.PlaylistAPI.getMetadata(uri).catch(() => null);
+      if (meta?.isOwnedBySelf && !(await confirmDelete(meta.name))) return false;
+    }
+    await api.save(uri, on);
+    libraryStale = true;
+    if (on) return true;
+    for (const list of root.querySelectorAll("[data-mine]")) {
+      const el = [...list.children].find((x) => x.dataset.uri === uri);
+      if (!el) continue;
+      const near = el.nextElementSibling ?? el.previousElementSibling;
+      const target = near?.matches(".f") ? near : near?.querySelector(".f");
+      const hadFocus = el.contains(document.activeElement);
+      for (const v of views) if (v.last && el.contains(v.last)) v.last = target;
+      el.remove();
+      list._more?.removed();
+      if (hadFocus) target ? focus(target) : refocus();
+    }
+    return true;
+  }
+  let libraryStale = false;
+
+  function confirmDelete(name) {
+    return new Promise((done) => {
+      const pick = (yes) => () => (done(yes), popLayer());
+      openSheet(`Delete ${name}?`, "You made this one, so removing it deletes it", [
+        ["Keep it", "heart", pick(false)],
+        ["Delete it", "exit", pick(true)],
+      ], () => done(false));
+    });
+  }
+
   function saveBtn(uri, words = ["Save", "Saved"]) {
     let on = false;
     const el = focusable("button.sv-btn", {
       select: () =>
         guard(async () => {
-          await api.save(uri, !on);
+          if (!(await setSaved(uri, !on))) return;
           on = !on;
           draw();
         }),
@@ -1009,6 +1064,10 @@
           const row = trackRow({ ...t, img: t.img || full.img }, i, () => player.play(item.uri, t));
           return row;
         });
+        if (item.type === "liked") {
+          list.dataset.mine = "";
+          list._more = more;
+        }
         const count = await more();
         const buttons = count
           ? [btn("play", "Play", () => player.play(item.uri), ".main"), btn("shuffle", "Shuffle", () => player.shuffle(item.uri))]
@@ -1065,9 +1124,9 @@
 
   // ------------------------------------------------------------------ options
 
-  function openSheet(title, sub, options) {
+  function openSheet(title, sub, options, onClose) {
     const sheet = h("div.sv-sheet", {}, h("h2.sv-clip", {}, title), h("p.sv-clip", {}, sub || ""), options.map(([label, ic, select]) => focusable("button", { select }, icon(ic), label)));
-    pushLayer(h("div.sv-modal", {}, group(sheet)));
+    pushLayer(h("div.sv-modal", {}, group(sheet)), onClose);
     focus(sheet.querySelector(".f"));
   }
 
@@ -1086,7 +1145,7 @@
       const words = { track: ["Add to Liked Songs", "Remove from Liked Songs"], artist: ["Follow", "Unfollow"] }[item.type] ?? ["Save to library", "Remove from library"];
       add(words[+on], on ? "heart" : "heartOff", () =>
         guard(async () => {
-          await api.save(item.uri, !on);
+          if (!(await setSaved(item.uri, !on))) return;
           toast(on ? "Removed" : "Saved");
           refreshNow();
         }),
@@ -1255,7 +1314,7 @@
     if (!it) return;
     await guard(async () => {
       const on = await api.saved(it.uri);
-      await api.save(it.uri, !on);
+      await setSaved(it.uri, !on);
       toast(on ? "Removed from your library" : "Saved. Good taste");
       np?.liked(!on);
     });
