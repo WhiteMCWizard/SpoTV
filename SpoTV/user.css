@@ -1,0 +1,376 @@
+/* SpoTV: everything lives under #spotv, so Spotify's own UI is left alone.
+   1u = 1% of a 16:9 screen width. 1080p, 4K, whatever size you like, it fits. */
+
+#spotv {
+  --u: min(1vw, 1.7778vh);
+  --safe: calc(var(--u) * var(--sv-overscan, 3));
+  --bg: var(--spice-main, #14181c);
+  --raised: var(--spice-main-elevated, #1e242a);
+  --raised2: var(--spice-highlight-elevated, #303a43);
+  --fg: var(--spice-text, #fcfcfc);
+  --dim: var(--spice-subtext, #a9b4bd);
+  --accent: var(--spice-button, #3daee9);
+  --bar-h: calc(var(--u) * 5.6);
+  --mini-h: calc(var(--u) * 5.4);
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  display: none;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: SpotifyMixUI, CircularSp, "Noto Sans", sans-serif;
+  font-size: calc(var(--u) * 1.3);
+  line-height: 1.3;
+  -webkit-app-region: no-drag;
+  user-select: none;
+}
+body.spotv-on > *:not(#spotv) { visibility: hidden !important; }
+body.spotv-on #spotv { display: block; }
+#spotv.sv-nocursor, #spotv.sv-nocursor * { cursor: none !important; }
+#spotv *, #spotv *::before { box-sizing: border-box; }
+#spotv [hidden] { display: none !important; }
+#spotv svg { width: 1.35em; height: 1.35em; fill: currentColor; flex: none; display: block; }
+#spotv h1, #spotv h2, #spotv p { margin: 0; }
+
+#spotv button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: start;
+  outline: none;
+  cursor: pointer;
+}
+.sv-clip { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+/* blurry artwork wash. it's a 32px canvas stretched huge, which costs your GPU basically nothing */
+.sv-wash {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.3;
+  pointer-events: none;
+}
+#spotv.sv-plain .sv-wash { display: none; }
+
+/* ---------- top bar ---------- */
+.sv-top {
+  position: absolute;
+  z-index: 3;
+  inset: 0 0 auto 0;
+  height: calc(var(--bar-h) + var(--safe) * 0.5);
+  padding: calc(var(--safe) * 0.5) var(--safe) 0;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 0.6);
+}
+#spotv .sv-tab {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0.5em 1.1em;
+  border-radius: 99em;
+  color: var(--dim);
+  font-weight: 700;
+}
+#spotv .sv-tab.on { color: var(--fg); background: var(--raised2); }
+#spotv .sv-tab:focus { color: var(--bg); background: var(--fg); }
+.sv-clock { margin-inline-start: auto; font-size: 1.25em; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* ---------- views ---------- */
+.sv-view {
+  position: absolute;
+  inset: calc(var(--bar-h) + var(--safe) * 0.5) 0 calc(var(--mini-h) + var(--safe) * 0.5) 0;
+}
+.sv-scroll { overflow: hidden auto; scrollbar-width: none; position: relative; }
+.sv-scroll::-webkit-scrollbar { display: none; }
+.sv-view.sv-scroll { position: absolute; padding: calc(var(--u) * 1) 0 calc(var(--u) * 3); }
+
+.sv-shelf { margin-bottom: calc(var(--u) * 1.6); }
+.sv-shelf > h2 {
+  padding: 0 var(--safe);
+  font-size: calc(var(--u) * 1.7);
+  font-weight: 700;
+  margin-bottom: calc(var(--u) * 0.4);
+}
+.sv-row {
+  display: flex;
+  gap: calc(var(--u) * 1.4);
+  overflow: auto hidden;
+  scrollbar-width: none;
+  padding: calc(var(--u) * 0.9) var(--safe);
+}
+.sv-row::-webkit-scrollbar { display: none; }
+.sv-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, calc(var(--u) * 13.4));
+  justify-content: space-between;
+  gap: calc(var(--u) * 1.8) calc(var(--u) * 1.4);
+  padding: calc(var(--u) * 0.9) var(--safe);
+}
+
+#spotv .sv-card { width: calc(var(--u) * 13.4); flex: none; }
+.sv-art {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: calc(var(--u) * 0.5);
+  background: var(--raised);
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  color: var(--dim);
+  transition: transform 0.14s ease-out;
+}
+.sv-art.round { border-radius: 50%; }
+.sv-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.sv-art > svg { font-size: calc(var(--u) * 4); }
+.sv-art.liked { background: var(--accent); color: var(--bg); }
+.sv-card .t { font-weight: 700; margin-top: calc(var(--u) * 0.8); }
+.sv-card .s { color: var(--dim); font-size: calc(var(--u) * 1.1); }
+/* visible from the couch, across the room, without your glasses */
+.sv-card:focus .sv-art { transform: scale(1.06); box-shadow: 0 0 0 calc(var(--u) * 0.28) var(--fg); }
+.sv-card.playing .t { color: var(--accent); }
+#spotv.sv-plain .sv-art { transition: none; }
+
+#spotv .sv-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  padding: 0.6em 1.3em;
+  border-radius: 99em;
+  background: var(--raised2);
+  font-weight: 700;
+  white-space: nowrap;
+}
+#spotv .sv-btn.main { background: var(--accent); color: var(--bg); }
+#spotv .sv-btn.on { color: var(--accent); }
+#spotv .sv-btn:focus { background: var(--fg); color: var(--bg); }
+
+/* ---------- playlist / album / artist pages ---------- */
+.sv-head { display: flex; gap: calc(var(--u) * 2.4); align-items: flex-end; padding: calc(var(--u) * 0.8) var(--safe) calc(var(--u) * 1.6); }
+.sv-head .sv-art { width: calc(var(--u) * 17); flex: none; }
+.sv-head > div:last-child { min-width: 0; }
+.sv-head h1 {
+  font-family: SpotifyMixUITitle, SpotifyMixUI, "Noto Sans", sans-serif;
+  font-size: calc(var(--u) * 3.6);
+  line-height: 1.1;
+  font-weight: 800;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-wrap: balance;
+}
+.sv-head p { color: var(--dim); margin-top: 0.4em; }
+.sv-actions { display: flex; gap: calc(var(--u) * 0.9); margin-top: calc(var(--u) * 1.4); }
+
+.sv-list { padding: 0 var(--safe); }
+.sv-track { display: flex; gap: calc(var(--u) * 0.6); }
+#spotv .sv-track .go {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 2.4em calc(var(--u) * 3.4) 1fr auto;
+  align-items: center;
+  gap: calc(var(--u) * 1);
+  padding: calc(var(--u) * 0.45) calc(var(--u) * 1);
+  border-radius: calc(var(--u) * 0.5);
+}
+.sv-track .n { color: var(--dim); text-align: end; font-variant-numeric: tabular-nums; }
+.sv-track .sv-art { width: calc(var(--u) * 3.4); border-radius: calc(var(--u) * 0.25); }
+.sv-track .sv-art > svg { font-size: calc(var(--u) * 1.4); }
+.sv-track .t { font-weight: 700; }
+.sv-track .s { color: var(--dim); font-size: calc(var(--u) * 1.1); }
+.sv-track .d { color: var(--dim); font-variant-numeric: tabular-nums; }
+#spotv .sv-track .more { width: calc(var(--u) * 4); display: grid; place-items: center; border-radius: calc(var(--u) * 0.5); color: var(--dim); }
+.sv-track.playing .t, .sv-track.playing .n { color: var(--accent); }
+.sv-track.dead { opacity: 0.4; }
+#spotv .sv-track button:focus { background: var(--fg); color: var(--bg); }
+.sv-track .go:focus :is(.n, .s, .d, .t) { color: var(--bg); }
+
+.sv-note { padding: calc(var(--u) * 3) var(--safe); color: var(--dim); font-size: calc(var(--u) * 1.6); }
+.sv-note .sv-btn { margin-top: 1em; font-size: calc(var(--u) * 1.3); color: var(--fg); }
+
+/* ---------- search ---------- */
+.sv-search { display: flex; }
+.sv-kb { width: calc(var(--u) * 27 + var(--safe)); padding: calc(var(--u) * 1) 0 0 var(--safe); flex: none; }
+.sv-query {
+  height: calc(var(--u) * 4);
+  padding: 0 calc(var(--u) * 1.2);
+  border-radius: calc(var(--u) * 0.5);
+  background: var(--raised);
+  font-size: calc(var(--u) * 1.8);
+  line-height: calc(var(--u) * 4);
+  font-weight: 700;
+  margin-bottom: calc(var(--u) * 0.9);
+  overflow: hidden;
+  white-space: pre;
+  display: flex;
+  justify-content: flex-start;
+}
+.sv-query.empty { color: var(--dim); font-weight: 400; }
+.sv-query i { width: 0.12em; height: 1.1em; align-self: center; background: var(--accent); margin-inline-start: 0.08em; flex: none; }
+.sv-keys { display: grid; grid-template-columns: repeat(6, 1fr); gap: calc(var(--u) * 0.4); }
+#spotv .sv-keys button {
+  height: calc(var(--u) * 3.9);
+  border-radius: calc(var(--u) * 0.5);
+  background: var(--raised);
+  display: grid;
+  place-items: center;
+  font-size: calc(var(--u) * 1.6);
+  font-weight: 700;
+}
+#spotv .sv-keys button.wide { grid-column: span 2; font-size: calc(var(--u) * 1.2); }
+#spotv .sv-keys button:focus { background: var(--fg); color: var(--bg); }
+.sv-results { flex: 1; min-width: 0; height: 100%; --safe: calc(var(--u) * 2.4); padding: calc(var(--u) * 1) 0 calc(var(--u) * 3); }
+.sv-chips { display: flex; gap: calc(var(--u) * 0.8); padding: 0 var(--safe) calc(var(--u) * 0.6); }
+
+/* ---------- settings ---------- */
+.sv-settings { display: grid; gap: calc(var(--u) * 0.5); max-width: calc(var(--u) * 72); padding: 0 var(--safe); }
+#spotv .sv-set {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: calc(var(--u) * 2);
+  width: 100%;
+  padding: calc(var(--u) * 0.8) calc(var(--u) * 1.4);
+  border-radius: calc(var(--u) * 0.6);
+  background: var(--raised);
+}
+.sv-set b { display: block; }
+.sv-set small { color: var(--dim); font-size: calc(var(--u) * 1.08); }
+.sv-set span:last-child { font-weight: 700; color: var(--accent); }
+#spotv .sv-set:focus { background: var(--fg); color: var(--bg); }
+#spotv .sv-set:focus :is(small, span) { color: inherit; }
+
+.sv-credit { padding: calc(var(--u) * 1.6) var(--safe) 0; color: var(--dim); }
+
+/* ---------- mini player ---------- */
+.sv-mini {
+  position: absolute;
+  z-index: 3;
+  inset: auto 0 0 0;
+  height: calc(var(--mini-h) + var(--safe) * 0.5);
+  padding: 0 var(--safe) calc(var(--safe) * 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--u) * 2);
+  background: var(--spice-player, #101316);
+}
+#spotv .sv-now {
+  display: grid;
+  grid-template-columns: calc(var(--u) * 3.6) minmax(0, 1fr);
+  gap: calc(var(--u) * 1);
+  align-items: center;
+  padding: calc(var(--u) * 0.4) calc(var(--u) * 1.2) calc(var(--u) * 0.4) calc(var(--u) * 0.4);
+  margin-inline-start: calc(var(--u) * -0.4);
+  border-radius: calc(var(--u) * 0.5);
+  max-width: 52%;
+}
+.sv-now .sv-art { border-radius: calc(var(--u) * 0.25); }
+.sv-now .sv-art > svg { font-size: calc(var(--u) * 1.6); }
+.sv-now .t { font-weight: 700; }
+.sv-now .s { color: var(--dim); font-size: calc(var(--u) * 1.1); }
+#spotv .sv-now:focus { background: var(--fg); color: var(--bg); }
+.sv-now:focus .s { color: inherit; }
+.sv-line { position: absolute; inset: 0 0 auto 0; height: calc(var(--u) * 0.18); background: var(--raised2); }
+.sv-fill { height: 100%; width: 100%; background: var(--accent); transform-origin: 0 50%; transform: scaleX(0); }
+.sv-hints { display: flex; gap: calc(var(--u) * 1.6); color: var(--dim); font-size: calc(var(--u) * 1.1); white-space: nowrap; }
+.sv-hints span { display: flex; align-items: center; gap: 0.5em; }
+.sv-hints kbd {
+  font: inherit;
+  font-weight: 700;
+  color: var(--fg);
+  min-width: 1.9em;
+  padding: 0.1em 0.55em;
+  text-align: center;
+  border-radius: 99em;
+  background: var(--raised2);
+}
+
+/* ---------- now playing ---------- */
+.sv-player { position: absolute; z-index: 5; inset: 0; background: var(--bg); display: flex; flex-direction: column; padding: var(--safe) calc(var(--safe) * 1.6); }
+.sv-player .sv-wash { opacity: 0.42; }
+.sv-stage { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; gap: calc(var(--u) * 4.5); }
+.sv-stage > .sv-art { width: calc(var(--u) * 31); flex: none; border-radius: calc(var(--u) * 0.8); }
+.sv-side { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: center; }
+.sv-side h1 {
+  font-family: SpotifyMixUITitle, SpotifyMixUI, "Noto Sans", sans-serif;
+  font-size: calc(var(--u) * 4.4);
+  line-height: 1.1;
+  font-weight: 800;
+  padding-bottom: 0.08em;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-wrap: balance;
+}
+.sv-side .who { font-size: calc(var(--u) * 2); color: var(--dim); margin-top: 0.3em; }
+.sv-side.paneled { justify-content: flex-start; padding-top: calc(var(--u) * 1); }
+.sv-side.paneled h1 { font-size: calc(var(--u) * 2.4); -webkit-line-clamp: 1; flex: none; }
+.sv-side.paneled .who { font-size: calc(var(--u) * 1.4); flex: none; }
+.sv-panel { flex: 1; min-height: 0; margin-top: calc(var(--u) * 1.2); }
+.sv-panel .sv-list { padding: 0; }
+#spotv .sv-lyrics { display: block; width: 100%; height: 100%; padding: 0 calc(var(--u) * 1); border-radius: calc(var(--u) * 0.6); }
+#spotv .sv-lyrics:focus { box-shadow: inset 0 0 0 calc(var(--u) * 0.2) var(--dim); }
+.sv-lyrics p { font-size: calc(var(--u) * 2.3); font-weight: 700; line-height: 1.25; padding: 0.32em 0; opacity: 0.45; transition: opacity 0.2s; }
+.sv-lyrics p.on, .sv-lyrics.flat p { opacity: 1; }
+.sv-lyrics.synced::before, .sv-lyrics.synced::after { content: ""; display: block; height: 40%; }
+
+.sv-deck { position: relative; flex: none; transition: opacity 0.6s; }
+#spotv .sv-seek { display: grid; grid-template-columns: 4em 1fr 4em; gap: calc(var(--u) * 1); align-items: center; width: 100%; padding: calc(var(--u) * 0.9) 0; font-variant-numeric: tabular-nums; }
+.sv-seek span:last-child { text-align: end; }
+.sv-track-bar { height: calc(var(--u) * 0.5); border-radius: 99em; background: var(--raised2); overflow: hidden; }
+.sv-seek:focus .sv-track-bar { box-shadow: 0 0 0 calc(var(--u) * 0.25) var(--fg); }
+.sv-controls { display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 1); }
+#spotv .sv-ctl { width: calc(var(--u) * 4.4); height: calc(var(--u) * 4.4); border-radius: 50%; display: grid; place-items: center; position: relative; font-size: calc(var(--u) * 1.6); }
+#spotv .sv-ctl.big { background: var(--fg); color: var(--bg); width: calc(var(--u) * 5.4); height: calc(var(--u) * 5.4); font-size: calc(var(--u) * 2); }
+#spotv .sv-ctl.on { color: var(--accent); }
+#spotv .sv-ctl:focus { background: var(--fg); color: var(--bg); }
+#spotv .sv-ctl.big:focus { background: var(--accent); box-shadow: 0 0 0 calc(var(--u) * 0.28) var(--fg); }
+.sv-ctl em { position: absolute; font-style: normal; font-weight: 800; font-size: calc(var(--u) * 0.9); inset: calc(var(--u) * 0.5) calc(var(--u) * 0.6) auto auto; }
+.sv-gap { width: calc(var(--u) * 1.6); }
+#spotv.sv-idle .sv-deck { opacity: 0; }
+/* slow drift so your OLED doesn't get a permanent tattoo of an album cover */
+#spotv.sv-idle .sv-stage { animation: sv-drift 240s linear infinite; }
+@keyframes sv-drift {
+  0%, 100% { transform: translate(0, 0); }
+  25% { transform: translate(calc(var(--u) * 1), calc(var(--u) * 0.6)); }
+  50% { transform: translate(0, calc(var(--u) * 1.4)); }
+  75% { transform: translate(calc(var(--u) * -1), calc(var(--u) * 0.6)); }
+}
+
+/* ---------- menu + toast ---------- */
+.sv-modal { position: absolute; z-index: 9; inset: 0; background: rgba(0, 0, 0, 0.72); display: flex; justify-content: flex-end; }
+.sv-sheet { width: calc(var(--u) * 32); height: 100%; background: var(--raised); padding: calc(var(--safe) + var(--u) * 1) calc(var(--u) * 1.6); display: flex; flex-direction: column; gap: calc(var(--u) * 0.4); }
+.sv-sheet h2 { font-size: calc(var(--u) * 1.8); padding: 0 calc(var(--u) * 1.2); }
+.sv-sheet p { color: var(--dim); padding: 0 calc(var(--u) * 1.2) calc(var(--u) * 1); }
+#spotv .sv-sheet button { display: flex; align-items: center; gap: 0.9em; padding: calc(var(--u) * 0.9) calc(var(--u) * 1.2); border-radius: calc(var(--u) * 0.5); font-weight: 700; }
+#spotv .sv-sheet button:focus { background: var(--fg); color: var(--bg); }
+.sv-toast {
+  position: absolute;
+  z-index: 10;
+  left: 50%;
+  bottom: calc(var(--mini-h) + var(--safe) + var(--u) * 1);
+  transform: translateX(-50%);
+  max-width: 70%;
+  padding: 0.7em 1.4em;
+  border-radius: 99em;
+  background: var(--fg);
+  color: var(--bg);
+  font-weight: 700;
+  opacity: 0;
+  transition: opacity 0.18s;
+  pointer-events: none;
+}
+.sv-toast.show { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  #spotv *, #spotv { transition: none !important; animation: none !important; }
+}
