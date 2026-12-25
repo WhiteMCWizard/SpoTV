@@ -2,6 +2,12 @@
 
 A Spicetify theme that turns desktop Spotify into a TV app, made for Plasma Bigscreen on Arch. Big covers, big text, works from the couch with a remote, a controller, a keyboard or a mouse. You bring the blanket.
 
+![SpoTV home screen in the Breeze colour scheme](screenshots/home.png)
+
+| Queue | Search |
+| --- | --- |
+| ![The queue next to the song that's playing](screenshots/queue.png) | ![Search with the on-screen keyboard](screenshots/search.png) |
+
 ## Install
 
 You need [Spicetify](https://spicetify.app/docs/getting-started) working first. Then:
@@ -10,7 +16,11 @@ You need [Spicetify](https://spicetify.app/docs/getting-started) working first. 
 ./install.sh            # or: ./install.sh OLED, ./install.sh Bubblegum
 ```
 
-Colour schemes: `Breeze` (default, matches Plasma), `OLED`, `Bubblegum`.
+Colour schemes: `Breeze` (default, matches Plasma, that's the one up top), `OLED`, `Bubblegum`.
+
+| OLED | Bubblegum |
+| --- | --- |
+| ![Home screen in the OLED colour scheme](screenshots/home-oled.png) | ![Home screen in the Bubblegum colour scheme](screenshots/home-bubblegum.png) |
 
 After a Spotify update the theme disappears, because the update replaces the patched files. Run `spicetify backup apply` to get it back.
 
